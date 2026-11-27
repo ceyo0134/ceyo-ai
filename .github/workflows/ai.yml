@@ -1,5 +1,13 @@
 name: ai
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model (auto = 7b, olmazsa 4b, olmazsa 1b)"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, 9b, 7b, 4b, 1b]
 permissions:
   contents: write
 concurrency:
@@ -11,18 +19,44 @@ jobs:
     timeout-minutes: 355
     env:
       GH_TOKEN: ${{ github.token }}
+      SEL: ${{ inputs.model || 'auto' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        id: c
         with:
           path: models
-          key: gemma2-9b-q4km-v1
-      - name: Model indir (sadece ilk seferde)
-        if: steps.c.outputs.cache-hit != 'true'
+          key: gemma-${{ inputs.model || 'auto' }}-v2
+      - name: Model indir (yoksa)
         run: |
           mkdir -p models
-          curl -L --fail -o models/m.gguf https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf
+          if [ ! -s models/m.gguf ]; then
+            case "$SEL" in
+              9b) ORDER="9b 7b 4b 1b";;
+              4b) ORDER="4b 1b";;
+              1b) ORDER="1b";;
+              *) ORDER="7b 4b 1b";;
+            esac
+            urls() { case "$1" in
+              9b) echo https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf;;
+              7b) echo https://huggingface.co/tensorblock/gemma-7b-it-GGUF/resolve/main/gemma-7b-it-Q4_K_M.gguf;;
+              4b) echo https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf;;
+              1b) echo https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/main/google_gemma-3-1b-it-Q4_K_M.gguf https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/main/google_gemma-3-1b-it-Q8_0.gguf;;
+            esac; }
+            for M in $ORDER; do
+              for U in $(urls $M); do
+                echo "Deneniyor: $M <- $U"
+                rm -f models/m.gguf
+                if curl -L --fail --retry 2 -sS -o models/m.gguf "$U" && [ "$(stat -c%s models/m.gguf)" -gt 300000000 ]; then
+                  echo "$M" > models/name.txt
+                  break 2
+                fi
+              done
+              echo "::warning::$M indirilemedi, siradakine geciliyor"
+            done
+          fi
+          [ -s models/m.gguf ] || { echo "::error::Hicbir model indirilemedi"; exit 1; }
+          echo "MODEL_NAME=$(cat models/name.txt)" >> "$GITHUB_ENV"
+          echo "Kullanilan model: $(cat models/name.txt)"
       - name: Sunucuyu başlat
         env:
           CHAT_KEY: ${{ secrets.CHAT_KEY }}
@@ -40,7 +74,8 @@ jobs:
             U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1)
             [ -n "$U" ] && break; sleep 2
           done
-          bash .github/put.sh "{\"url\":\"$U\",\"run\":$GITHUB_RUN_ID}"
+          if [ -z "$U" ]; then echo "::error::tunel adresi alinamadi: $(tail -c 400 cf.log | tr '\n' ' ')"; exit 1; fi
+          bash .github/put.sh "{\"url\":\"$U\",\"run\":$GITHUB_RUN_ID,\"model\":\"$MODEL_NAME\"}"
       - name: Açık kal
         run: sleep 21000
       - name: Temizle
