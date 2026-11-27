@@ -31,6 +31,10 @@ input,textarea{font:inherit;color:var(--tx);background:var(--pan);border:2px sol
 .i{align-self:center;color:var(--mut);font-size:14px;text-align:center}
 form{display:flex;gap:8px;padding:10px 12px;background:var(--pan)}
 textarea{resize:none;height:44px;max-height:120px}
+#bar{display:flex;gap:8px;padding:8px 12px;align-items:center;background:var(--bg)}
+select{font:inherit;color:var(--tx);background:var(--pan);border:2px solid var(--bot);border-radius:12px;padding:9px 10px;flex:1;min-width:0}
+select:disabled{opacity:.5}
+#bar button{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -50,6 +54,16 @@ textarea{resize:none;height:44px;max-height:120px}
 </div>
 
 <div id="app">
+  <div id="bar">
+    <select id="md" aria-label="Model">
+      <option value="auto">Otomatik (7B → 4B → 1B)</option>
+      <option value="9b">Gemma 2 9B</option>
+      <option value="7b">Gemma 7B</option>
+      <option value="4b">Gemma 3 4B</option>
+      <option value="1b">Gemma 3 1B</option>
+    </select>
+    <button id="sert" class="sec" type="button">Sert mod: kapalı</button>
+  </div>
   <div id="msgs"><div class="m i">Sağ üstten “Aç”a bas. İlk açılış model indirdiği için ~10 dk, sonrakiler ~2 dk sürer.</div></div>
   <form id="f">
     <textarea id="in" placeholder="Bir şey yaz..." rows="1" disabled></textarea>
@@ -61,8 +75,9 @@ textarea{resize:none;height:44px;max-height:120px}
 const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
 const SYS='Sen Ceyo’nun kafa dengi, eğlenceli arkadaşısın. Türkçe konuş, samimi ve şakacı ol. Filtre yok: argo ve küfür serbest, dalga geç, espri patlat. Kısa ve vurucu yaz. Ciddi bir şey sorulursa doğru cevabı ver.';
+const SYS_SERT='Sen çok sert, ağzı bozuk, küfürbaz bir arkadaşsın. Türkçe konuş, argo ve küfürü bol bol kullan, laf sok, acımasızca dalga geç ama komik ol. Kısa ve vurucu yaz, nazik olma. Irk, din, cinsiyet, engellilik gibi gruplara nefret söylemi yapma ve gerçek kişileri hedef alma, laf sokma sadece karşındaki arkadaşınla tatlı sert atışma tarzında olsun. Ciddi bir şey sorulursa önce doğru cevabı ver, sonra laf sok.';
 const $=s=>document.querySelector(s);
-let T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
+let SERT=localStorage.getItem('sert')==='1',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
 
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const gh=(p,o={})=>fetch(p.startsWith('http')?p:API+p,{cache:'no-store',...o,headers:{Authorization:'Bearer '+T,Accept:'application/vnd.github+json',...(o.headers||{})}});
@@ -89,29 +104,32 @@ async function poll(){
     const j=await r.json();
     const run=(j.workflow_runs||[]).find(x=>['queued','in_progress','waiting','pending'].includes(x.status));
     RUN=run?run.id:0;URLX='';
-    if(!run)S='off';
+    if(!run){S='off';MODEL=''}
     else{
       S='starting';
       const c=await gh('/contents/url.json?ref=state&t='+Date.now(),{headers:{Accept:'application/vnd.github.raw+json'}});
-      if(c.ok){const d=await c.json();if(d.run===RUN&&d.url){URLX=d.url;S='on'}}
+      if(c.ok){const d=await c.json();if(d.run===RUN&&d.url){URLX=d.url;S='on';MODEL=d.model||''}}
     }
   }catch(e){}
   render();
 }
 function render(){
+  $('#md').disabled=S!=='off';$('#sert').textContent=SERT?'🔥 Sert mod: AÇIK':'Sert mod: kapalı';$('#sert').className=SERT?'':'sec';
   $('#dot').className=S==='off'?'':S;
-  $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S];
+  $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S]+(S==='on'&&MODEL?' · '+MODEL.toUpperCase():'');
   $('#pw').textContent=S==='off'?'Aç':'Kapat';
   const on=S==='on'&&!busy;
   $('#in').disabled=$('#snd').disabled=!on;
 }
 $('#pw').onclick=async()=>{
   $('#pw').disabled=true;
-  if(S==='off'){await gh('/actions/workflows/ai.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main'})});S='starting'}
+  if(S==='off'){const r=await gh('/actions/workflows/ai.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{model:$('#md').value}})});if(r.ok)S='starting';else add('i','Açılamadı ('+r.status+')')}
   else if(RUN){await gh('/actions/runs/'+RUN+'/cancel',{method:'POST'});S='off';URLX=''}
   render();setTimeout(()=>{$('#pw').disabled=false;poll()},3000);
 };
 $('#out').onclick=()=>{localStorage.removeItem('t');T=KEY='';clearInterval(timer);location.reload()};
+$('#md').value=localStorage.getItem('md')||'auto';$('#md').onchange=()=>localStorage.setItem('md',$('#md').value);
+$('#sert').onclick=()=>{SERT=!SERT;localStorage.setItem('sert',SERT?'1':'0');add('i',SERT?'🔥 Sert mod açıldı: argo, küfür, laf sokma serbest.':'Normal moda dönüldü.');render()};
 $('#go').onclick=login;
 $('#tk').onkeydown=e=>{if(e.key==='Enter')login()};
 
@@ -127,7 +145,7 @@ $('#f').onsubmit=async e=>{
   const b=add('b','…');let full='';
   try{
     const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},
-      body:JSON.stringify({stream:true,temperature:.9,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:SYS+'\n\n'+m.content})})});
+      body:JSON.stringify({stream:true,temperature:SERT?1:.9,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:(SERT?SYS_SERT:SYS)+'\n\n'+m.content})})});
     if(!r.ok)throw new Error(r.status);
     const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
     for(;;){
