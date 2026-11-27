@@ -1,0 +1,48 @@
+name: ai
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency:
+  group: ai
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: models
+          key: qwen3-8b-q4km-v1
+      - name: Model indir (sadece ilk seferde)
+        if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          curl -L --fail -o models/m.gguf https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+      - name: Sunucuyu başlat
+        env:
+          CHAT_KEY: ${{ secrets.CHAT_KEY }}
+        run: |
+          docker run -d --name llm -p 8080:8080 -v $PWD/models:/models ghcr.io/ggml-org/llama.cpp:server \
+            -m /models/m.gguf -c 4096 -t 4 --host 0.0.0.0 --port 8080 --api-key "$CHAT_KEY"
+          for i in $(seq 1 120); do curl -sf localhost:8080/health && break; sleep 5; done
+          docker logs llm | tail -5
+      - name: Tünel aç ve adresi yaz
+        run: |
+          curl -sL -o cf https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cf
+          nohup ./cf tunnel --url http://localhost:8080 --no-autoupdate > cf.log 2>&1 &
+          for i in $(seq 1 40); do
+            U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1)
+            [ -n "$U" ] && break; sleep 2
+          done
+          bash .github/put.sh "{\"url\":\"$U\",\"run\":$GITHUB_RUN_ID}"
+      - name: Açık kal
+        run: sleep 21000
+      - name: Temizle
+        if: always()
+        run: bash .github/put.sh '{"url":"","run":0}'

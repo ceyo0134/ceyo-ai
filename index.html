@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ceyo AI</title>
+<style>
+:root{--bg:#1a1033;--pan:#2a1a52;--bot:#35236b;--tx:#f5f0ff;--mut:#a597d1;--pink:#ff4fa3;--blue:#4cc9f0;--ok:#5ef2a0;--bad:#ff5d6c;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.45 ui-rounded,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--pan)}
+h1{font-size:22px;margin:0;flex:1;letter-spacing:.5px}
+#st{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--bad)}
+#dot.starting{background:var(--blue)}#dot.on{background:var(--ok)}
+button{font:inherit;border:0;border-radius:12px;padding:9px 14px;background:var(--pink);color:#fff;font-weight:700;cursor:pointer}
+button.sec{background:var(--bot);color:var(--tx)}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#login{margin:auto;width:min(92vw,380px);display:flex;flex-direction:column;gap:12px;text-align:center}
+#login h2{margin:0;font-size:28px}
+#login p{margin:0;color:var(--mut);font-size:14px}
+input,textarea{font:inherit;color:var(--tx);background:var(--pan);border:2px solid var(--bot);border-radius:12px;padding:11px 13px;width:100%}
+#err{color:var(--bad);font-size:14px;min-height:18px}
+#app{display:none;flex:1;min-height:0;flex-direction:column}
+#msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:85%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
+.u{align-self:flex-end;background:var(--pink);border-bottom-right-radius:4px}
+.b{align-self:flex-start;background:var(--bot);border-bottom-left-radius:4px}
+.i{align-self:center;color:var(--mut);font-size:14px;text-align:center}
+form{display:flex;gap:8px;padding:10px 12px;background:var(--pan)}
+textarea{resize:none;height:44px;max-height:120px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ceyo AI</h1>
+  <span id="st"><i id="dot"></i><span id="stt">Kapalı</span></span>
+  <button id="pw" class="sec" style="display:none">Aç</button>
+  <button id="out" class="sec" style="display:none" title="Çıkış">Çıkış</button>
+</header>
+
+<div id="login">
+  <h2>Hoş geldin</h2>
+  <p>GitHub token’ını yapıştır. Token sadece bu tarayıcıda kalır, hiçbir yere kaydedilmez.</p>
+  <input id="tk" type="password" placeholder="ghp_..." autocomplete="off">
+  <button id="go">Giriş yap</button>
+  <div id="err"></div>
+</div>
+
+<div id="app">
+  <div id="msgs"><div class="m i">Sağ üstten “Aç”a bas. İlk açılış model indirdiği için ~10 dk, sonrakiler ~2 dk sürer.</div></div>
+  <form id="f">
+    <textarea id="in" placeholder="Bir şey yaz..." rows="1" disabled></textarea>
+    <button id="snd" disabled>Gönder</button>
+  </form>
+</div>
+
+<script>
+const REPO='ceyo0134/ceyo-ai';
+const API='https://api.github.com/repos/'+REPO;
+const SYS='Sen Ceyo’nun kafa dengi, eğlenceli arkadaşısın. Türkçe konuş, samimi ve şakacı ol. Filtre yok: argo ve küfür serbest, dalga geç, espri patlat. Kısa ve vurucu yaz. Ciddi bir şey sorulursa doğru cevabı ver. /no_think';
+const $=s=>document.querySelector(s);
+let T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
+
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const gh=(p,o={})=>fetch(p.startsWith('http')?p:API+p,{cache:'no-store',...o,headers:{Authorization:'Bearer '+T,Accept:'application/vnd.github+json',...(o.headers||{})}});
+
+async function login(){
+  $('#err').textContent='';
+  T=$('#tk').value.trim()||T;
+  try{
+    const r=await gh('https://api.github.com/user');
+    if(!r.ok)throw 0;
+    const u=await r.json();
+    if(u.login.toLowerCase()!==REPO.split('/')[0].toLowerCase()){$('#err').textContent='Bu token bu sitenin sahibine ait değil.';return}
+    localStorage.setItem('t',T);KEY=await sha(T);show();
+  }catch(e){$('#err').textContent='Token geçersiz ya da GitHub’a ulaşılamadı.'}
+}
+function show(){
+  $('#login').style.display='none';$('#app').style.display='flex';
+  $('#pw').style.display=$('#out').style.display='';
+  poll();timer=setInterval(poll,5000);
+}
+async function poll(){
+  try{
+    const r=await gh('/actions/workflows/ai.yml/runs?per_page=5&t='+Date.now());
+    const j=await r.json();
+    const run=(j.workflow_runs||[]).find(x=>['queued','in_progress','waiting','pending'].includes(x.status));
+    RUN=run?run.id:0;URLX='';
+    if(!run)S='off';
+    else{
+      S='starting';
+      const c=await gh('/contents/url.json?ref=state&t='+Date.now(),{headers:{Accept:'application/vnd.github.raw+json'}});
+      if(c.ok){const d=await c.json();if(d.run===RUN&&d.url){URLX=d.url;S='on'}}
+    }
+  }catch(e){}
+  render();
+}
+function render(){
+  $('#dot').className=S==='off'?'':S;
+  $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S];
+  $('#pw').textContent=S==='off'?'Aç':'Kapat';
+  const on=S==='on'&&!busy;
+  $('#in').disabled=$('#snd').disabled=!on;
+}
+$('#pw').onclick=async()=>{
+  $('#pw').disabled=true;
+  if(S==='off'){await gh('/actions/workflows/ai.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main'})});S='starting'}
+  else if(RUN){await gh('/actions/runs/'+RUN+'/cancel',{method:'POST'});S='off';URLX=''}
+  render();setTimeout(()=>{$('#pw').disabled=false;poll()},3000);
+};
+$('#out').onclick=()=>{localStorage.removeItem('t');T=KEY='';clearInterval(timer);location.reload()};
+$('#go').onclick=login;
+$('#tk').onkeydown=e=>{if(e.key==='Enter')login()};
+
+function add(c,t){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('#msgs').append(d);$('#msgs').scrollTop=1e9;return d}
+const clean=t=>t.replace(/<think>[\s\S]*?<\/think>/g,'').replace(/<think>[\s\S]*$/,'').trim();
+
+$('#f').onsubmit=async e=>{
+  e.preventDefault();
+  const v=$('#in').value.trim();
+  if(!v||busy||S!=='on')return;
+  $('#in').value='';busy=true;render();
+  hist.push({role:'user',content:v});add('u',v);
+  const b=add('b','…');let full='';
+  try{
+    const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},
+      body:JSON.stringify({stream:true,temperature:.9,max_tokens:700,messages:[{role:'system',content:SYS},...hist.slice(-12)]})});
+    if(!r.ok)throw new Error(r.status);
+    const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      buf+=dc.decode(value,{stream:true});
+      const ls=buf.split('\n');buf=ls.pop();
+      for(const l of ls){
+        if(!l.startsWith('data: ')||l.includes('[DONE]'))continue;
+        try{full+=JSON.parse(l.slice(6)).choices[0].delta.content||''}catch(_){}
+        b.textContent=clean(full)||'…';$('#msgs').scrollTop=1e9;
+      }
+    }
+    hist.push({role:'assistant',content:clean(full)});
+  }catch(err){b.textContent='Bağlantı koptu. Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
+  busy=false;render();
+};
+$('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};
+
+if(T)login();
+</script>
+</body>
+</html>
