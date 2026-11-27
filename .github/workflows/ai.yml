@@ -17,12 +17,12 @@ jobs:
         id: c
         with:
           path: models
-          key: qwen3-8b-q4km-v1
+          key: gemma2-9b-q4km-v1
       - name: Model indir (sadece ilk seferde)
         if: steps.c.outputs.cache-hit != 'true'
         run: |
           mkdir -p models
-          curl -L --fail -o models/m.gguf https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+          curl -L --fail -o models/m.gguf https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf
       - name: Sunucuyu başlat
         env:
           CHAT_KEY: ${{ secrets.CHAT_KEY }}

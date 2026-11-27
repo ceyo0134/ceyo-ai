@@ -60,7 +60,7 @@ textarea{resize:none;height:44px;max-height:120px}
 <script>
 const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
-const SYS='Sen Ceyo’nun kafa dengi, eğlenceli arkadaşısın. Türkçe konuş, samimi ve şakacı ol. Filtre yok: argo ve küfür serbest, dalga geç, espri patlat. Kısa ve vurucu yaz. Ciddi bir şey sorulursa doğru cevabı ver. /no_think';
+const SYS='Sen Ceyo’nun kafa dengi, eğlenceli arkadaşısın. Türkçe konuş, samimi ve şakacı ol. Filtre yok: argo ve küfür serbest, dalga geç, espri patlat. Kısa ve vurucu yaz. Ciddi bir şey sorulursa doğru cevabı ver.';
 const $=s=>document.querySelector(s);
 let T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
 
@@ -127,7 +127,7 @@ $('#f').onsubmit=async e=>{
   const b=add('b','…');let full='';
   try{
     const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},
-      body:JSON.stringify({stream:true,temperature:.9,max_tokens:700,messages:[{role:'system',content:SYS},...hist.slice(-12)]})});
+      body:JSON.stringify({stream:true,temperature:.9,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:SYS+'\n\n'+m.content})})});
     if(!r.ok)throw new Error(r.status);
     const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
     for(;;){
@@ -141,7 +141,7 @@ $('#f').onsubmit=async e=>{
       }
     }
     hist.push({role:'assistant',content:clean(full)});
-  }catch(err){b.textContent='Bağlantı koptu. Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
+  }catch(err){hist.pop();b.textContent='Bağlantı koptu. Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
   busy=false;render();
 };
 $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};

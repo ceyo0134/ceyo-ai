@@ -1,2 +1,2 @@
 # Ceyo AI
-Qwen3 8B, GitHub Actions üzerinde çalışır. Siteyi token ile aç, "Aç"a bas.
+Gemma 2 9B, GitHub Actions üzerinde çalışır. Siteyi token ile aç, "Aç"a bas.
