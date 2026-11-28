@@ -7,7 +7,7 @@ on:
         required: false
         default: auto
         type: choice
-        options: [auto, 9b, 7b, 4b, 1b]
+        options: [auto, tr, 9b, 7b, 4b, 1b]
 permissions:
   contents: write
 concurrency:
@@ -31,6 +31,7 @@ jobs:
           mkdir -p models
           if [ ! -s models/m.gguf ]; then
             case "$SEL" in
+              tr) ORDER="tr 9b 4b 1b";;
               9b) ORDER="9b 7b 4b 1b";;
               4b) ORDER="4b 1b";;
               1b) ORDER="1b";;
@@ -38,6 +39,7 @@ jobs:
             esac
             DL=""
             urls() { case "$1" in
+              tr) echo https://huggingface.co/QuantFactory/wiroai-turkish-llm-9b-GGUF/resolve/main/wiroai-turkish-llm-9b.Q4_K_M.gguf;;
               9b) echo https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf;;
               7b) echo https://huggingface.co/tensorblock/gemma-7b-it-GGUF/resolve/main/gemma-7b-it-Q4_K_M.gguf https://huggingface.co/second-state/Gemma-7b-it-GGUF/resolve/main/gemma-7b-it-Q4_K_M.gguf;;
               4b) echo https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf;;
