@@ -62,6 +62,7 @@ select:disabled{opacity:.5}
   <div id="bar">
     <select id="md" aria-label="Model">
       <option value="auto">Otomatik (7B → 4B → 1B)</option>
+      <option value="tr">Türkçe 9B (WiroAI, Gemma 2)</option>
       <option value="9b">Gemma 2 9B</option>
       <option value="7b">Gemma 7B</option>
       <option value="4b">Gemma 3 4B</option>
@@ -84,6 +85,7 @@ select:disabled{opacity:.5}
 const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
 const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Kullanıcı hangi dilde yazarsa yazsın HER ZAMAN TÜRKÇE cevap ver. Küfür ve hakaret kullanma, kısa ve net ol. Selam gibi basit mesajlara sıcak bir şekilde karşılık ver.';
+const LBL={tr:'Türkçe 9B'},lb=k=>LBL[k]||k.toUpperCase();
 const $=s=>document.querySelector(s);
 let PERS=localStorage.getItem('pers')||'',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
 
@@ -124,7 +126,7 @@ async function poll(){
 function render(){
   $('#kis').textContent=PERS.trim()?'Kişilik: özel':'Kişilik: varsayılan';$('#kis').className=PERS.trim()?'':'sec';
   $('#dot').className=S==='off'?'':S;
-  $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S]+(S==='on'&&MODEL?' · '+MODEL.toUpperCase():'');
+  $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S]+(S==='on'&&MODEL?' · '+lb(MODEL):'');
   $('#pw').textContent=S==='off'?'Aç':'Kapat';
   const on=S==='on'&&!busy;
   $('#in').disabled=$('#snd').disabled=!on;
@@ -138,10 +140,10 @@ $('#pw').onclick=async()=>{
 $('#out').onclick=()=>{localStorage.removeItem('t');T=KEY='';clearInterval(timer);location.reload()};
 $('#md').value=localStorage.getItem('md')||'auto';$('#md').onchange=async()=>{const v=$('#md').value;localStorage.setItem('md',v);
   if(S!=='off'&&v!=='auto'&&v!==MODEL){
-    if(!confirm('Sunucu yeniden başlayacak ve '+v.toUpperCase()+' modeli yüklenecek. Devam edilsin mi?')){$('#md').value=MODEL||'auto';localStorage.setItem('md',$('#md').value);return}
+    if(!confirm('Sunucu yeniden başlayacak ve '+lb(v)+' modeli yüklenecek. Devam edilsin mi?')){$('#md').value=MODEL||'auto';localStorage.setItem('md',$('#md').value);return}
     $('#pw').disabled=true;
     const r=await gh('/actions/workflows/ai.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{model:v}})});
-    if(r.ok){S='starting';URLX='';MODEL='';add('i','Model değişiyor: '+v.toUpperCase()+' yükleniyor, birkaç dakika sürebilir.')}else add('i','Model değiştirilemedi ('+r.status+')');
+    if(r.ok){S='starting';URLX='';MODEL='';add('i','Model değişiyor: '+lb(v)+' yükleniyor, birkaç dakika sürebilir.')}else add('i','Model değiştirilemedi ('+r.status+')');
     render();setTimeout(()=>{$('#pw').disabled=false;poll()},3000)}};
 $('#kis').onclick=()=>{const p=$('#kp');p.hidden=!p.hidden;if(!p.hidden){$('#kt').value=PERS;$('#kt').focus()}};
 $('#ks').onclick=()=>{PERS=$('#kt').value.trim();localStorage.setItem('pers',PERS);hist=[];$('#kp').hidden=true;add('i',PERS?'Kişilik kaydedildi. Önceki konuşma modelin hafızasından silindi, bundan sonra böyle konuşacak.':'Varsayılan kişiliğe dönüldü.');render()};
