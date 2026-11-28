@@ -116,13 +116,13 @@ async function poll(){
     else{
       S='starting';
       const c=await gh('/contents/url.json?ref=state&t='+Date.now(),{headers:{Accept:'application/vnd.github.raw+json'}});
-      if(c.ok){const d=await c.json();if(d.run===RUN&&d.url){URLX=d.url;S='on';MODEL=d.model||''}}
+      if(c.ok){const d=await c.json();if(d.run===RUN&&d.url){URLX=d.url;S='on';MODEL=d.model||'';if(MODEL)$('#md').value=MODEL}}
     }
   }catch(e){}
   render();
 }
 function render(){
-  $('#md').disabled=S!=='off';$('#kis').textContent=PERS.trim()?'Kişilik: özel':'Kişilik: varsayılan';$('#kis').className=PERS.trim()?'':'sec';
+  $('#kis').textContent=PERS.trim()?'Kişilik: özel':'Kişilik: varsayılan';$('#kis').className=PERS.trim()?'':'sec';
   $('#dot').className=S==='off'?'':S;
   $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S]+(S==='on'&&MODEL?' · '+MODEL.toUpperCase():'');
   $('#pw').textContent=S==='off'?'Aç':'Kapat';
@@ -136,7 +136,13 @@ $('#pw').onclick=async()=>{
   render();setTimeout(()=>{$('#pw').disabled=false;poll()},3000);
 };
 $('#out').onclick=()=>{localStorage.removeItem('t');T=KEY='';clearInterval(timer);location.reload()};
-$('#md').value=localStorage.getItem('md')||'auto';$('#md').onchange=()=>localStorage.setItem('md',$('#md').value);
+$('#md').value=localStorage.getItem('md')||'auto';$('#md').onchange=async()=>{const v=$('#md').value;localStorage.setItem('md',v);
+  if(S!=='off'&&v!=='auto'&&v!==MODEL){
+    if(!confirm('Sunucu yeniden başlayacak ve '+v.toUpperCase()+' modeli yüklenecek. Devam edilsin mi?')){$('#md').value=MODEL||'auto';localStorage.setItem('md',$('#md').value);return}
+    $('#pw').disabled=true;
+    const r=await gh('/actions/workflows/ai.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{model:v}})});
+    if(r.ok){S='starting';URLX='';MODEL='';add('i','Model değişiyor: '+v.toUpperCase()+' yükleniyor, birkaç dakika sürebilir.')}else add('i','Model değiştirilemedi ('+r.status+')');
+    render();setTimeout(()=>{$('#pw').disabled=false;poll()},3000)}};
 $('#kis').onclick=()=>{const p=$('#kp');p.hidden=!p.hidden;if(!p.hidden){$('#kt').value=PERS;$('#kt').focus()}};
 $('#ks').onclick=()=>{PERS=$('#kt').value.trim();localStorage.setItem('pers',PERS);hist=[];$('#kp').hidden=true;add('i',PERS?'Kişilik kaydedildi. Önceki konuşma modelin hafızasından silindi, bundan sonra böyle konuşacak.':'Varsayılan kişiliğe dönüldü.');render()};
 $('#kr').onclick=()=>{PERS='';localStorage.removeItem('pers');$('#kt').value='';hist=[];$('#kp').hidden=true;add('i','Varsayılan kişiliğe dönüldü (düzgün, küfürsüz). Önceki konuşma hafızadan silindi.');render()};
