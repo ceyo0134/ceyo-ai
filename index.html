@@ -83,7 +83,7 @@ select:disabled{opacity:.5}
 <script>
 const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
-const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Türkçe cevap ver, küfür ve hakaret kullanma, kısa ve net ol. Ciddi bir şey sorulursa doğru cevabı ver.';
+const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Kullanıcı hangi dilde yazarsa yazsın HER ZAMAN TÜRKÇE cevap ver. Küfür ve hakaret kullanma, kısa ve net ol. Selam gibi basit mesajlara sıcak bir şekilde karşılık ver.';
 const $=s=>document.querySelector(s);
 let PERS=localStorage.getItem('pers')||'',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
 
@@ -161,7 +161,7 @@ $('#f').onsubmit=async e=>{
   const b=add('b','…');let full='';
   try{
     const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},
-      body:JSON.stringify({stream:true,temperature:.9,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:(PERS.trim()||SYS)+'\n\n'+m.content})})});
+      body:JSON.stringify({stream:true,temperature:.7,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:(PERS.trim()?PERS.trim()+' Her zaman Türkçe cevap ver.':SYS)+'\n\n'+m.content})})});
     if(!r.ok)throw new Error(r.status);
     const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
     for(;;){
