@@ -86,7 +86,7 @@ const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
 const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Kullanıcı hangi dilde yazarsa yazsın HER ZAMAN TÜRKÇE cevap ver. Küfür ve hakaret kullanma, kısa ve net ol. Kullanıcı günlük konuşma ve argo kullanabilir (örneğin "maber" = nasılsın, "nbr" = ne haber, "ne alaka" = bunun konuyla ilgisi ne), bunları sözlük anlamıyla değil sohbet olarak anla ve doğal karşılık ver.';
 const frame=p=>'Bir rol yapma sohbeti oynuyoruz. Senin kişiliğin: "'+p+'". Sohbet eden gerçek bir insan gibi bu kişilikte davran ve HER cevabında bu kişilikte kal, asla normal bir asistana dönme. Her zaman Türkçe cevap ver, kısa yaz. Kullanıcı günlük konuşma ve argo kullanabilir (örneğin "maber" = nasılsın, "nbr" = ne haber, "ne alaka" = bunun konuyla ilgisi ne), bunları sözlük anlamıyla değil sohbet olarak anla ve kişiliğine uygun karşılık ver.';
-const buildMsgs=()=>{const P=PERS.trim();return hist.slice(-11).map((m,i,a)=>{let c=m.content;if(i===0)c=(P?frame(P):SYS)+'\\n\\n'+c;if(P&&m.role==='user'&&i===a.length-1)c+='\\n\\n(Kişiliğini koru: '+P+'. Türkçe cevap ver.)';return {...m,content:c}})};
+const buildMsgs=()=>{const P=PERS.trim();return hist.slice(-11).map((m,i,a)=>{let c=m.content;if(i===0)c=(P?frame(P):SYS)+'\n\n'+c;if(P&&m.role==='user'&&i===a.length-1)c+='\n\n(Kişiliğini koru: '+P+'. Türkçe cevap ver.)';return {...m,content:c}})};
 const LBL={tr:'Türkçe 9B'},lb=k=>LBL[k]||k.toUpperCase();
 const $=s=>document.querySelector(s);
 let PERS=localStorage.getItem('pers')||'',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
