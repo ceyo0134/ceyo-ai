@@ -35,6 +35,11 @@ textarea{resize:none;height:44px;max-height:120px}
 select{font:inherit;color:var(--tx);background:var(--pan);border:2px solid var(--bot);border-radius:12px;padding:9px 10px;flex:1;min-width:0}
 select:disabled{opacity:.5}
 #bar button{white-space:nowrap}
+#kp{padding:0 12px 8px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+#kp[hidden]{display:none}
+#kt{font:inherit;color:var(--tx);background:var(--pan);border:2px solid var(--bot);border-radius:12px;padding:10px;resize:vertical;min-height:100px;width:100%;box-sizing:border-box}
+#kp .row{display:flex;gap:8px}
+#kp .row button{flex:1}
 </style>
 </head>
 <body>
@@ -62,7 +67,11 @@ select:disabled{opacity:.5}
       <option value="4b">Gemma 3 4B</option>
       <option value="1b">Gemma 3 1B</option>
     </select>
-    <button id="sert" class="sec" type="button">Sert mod: kapalı</button>
+    <button id="kis" class="sec" type="button">Kişilik: varsayılan</button>
+  </div>
+  <div id="kp" hidden>
+    <textarea id="kt" placeholder="Modelin nasıl davranacağını kendin yaz. Örnekler: &quot;Sen sakin, dindar bir hocasın, ayet ve hadisle konuşursun.&quot; / &quot;Ağzı bozuk, küfürbaz, laf sokan bir arkadaşsın.&quot; / &quot;Sert bir koçsun.&quot; Boş bırakırsan varsayılan kullanılır: düzgün ve küfürsüz."></textarea>
+    <div class="row"><button id="ks" type="button">Kaydet</button><button id="kr" class="sec" type="button">Varsayılana dön</button></div>
   </div>
   <div id="msgs"><div class="m i">Sağ üstten “Aç”a bas. İlk açılış model indirdiği için ~10 dk, sonrakiler ~2 dk sürer.</div></div>
   <form id="f">
@@ -74,10 +83,9 @@ select:disabled{opacity:.5}
 <script>
 const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
-const SYS='Sen Ceyo’nun kafa dengi, eğlenceli arkadaşısın. Türkçe konuş, samimi ve şakacı ol. Filtre yok: argo ve küfür serbest, dalga geç, espri patlat. Kısa ve vurucu yaz. Ciddi bir şey sorulursa doğru cevabı ver.';
-const SYS_SERT='Sen çok sert, ağzı bozuk, küfürbaz bir arkadaşsın. Türkçe konuş, argo ve küfürü bol bol kullan, laf sok, acımasızca dalga geç ama komik ol. Kısa ve vurucu yaz, nazik olma. Irk, din, cinsiyet, engellilik gibi gruplara nefret söylemi yapma ve gerçek kişileri hedef alma, laf sokma sadece karşındaki arkadaşınla tatlı sert atışma tarzında olsun. Ciddi bir şey sorulursa önce doğru cevabı ver, sonra laf sok.';
+const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Türkçe cevap ver, küfür ve hakaret kullanma, kısa ve net ol. Ciddi bir şey sorulursa doğru cevabı ver.';
 const $=s=>document.querySelector(s);
-let SERT=localStorage.getItem('sert')==='1',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
+let PERS=localStorage.getItem('pers')||'',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
 
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const gh=(p,o={})=>fetch(p.startsWith('http')?p:API+p,{cache:'no-store',...o,headers:{Authorization:'Bearer '+T,Accept:'application/vnd.github+json',...(o.headers||{})}});
@@ -114,7 +122,7 @@ async function poll(){
   render();
 }
 function render(){
-  $('#md').disabled=S!=='off';$('#sert').textContent=SERT?'🔥 Sert mod: AÇIK':'Sert mod: kapalı';$('#sert').className=SERT?'':'sec';
+  $('#md').disabled=S!=='off';$('#kis').textContent=PERS.trim()?'Kişilik: özel':'Kişilik: varsayılan';$('#kis').className=PERS.trim()?'':'sec';
   $('#dot').className=S==='off'?'':S;
   $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S]+(S==='on'&&MODEL?' · '+MODEL.toUpperCase():'');
   $('#pw').textContent=S==='off'?'Aç':'Kapat';
@@ -129,7 +137,9 @@ $('#pw').onclick=async()=>{
 };
 $('#out').onclick=()=>{localStorage.removeItem('t');T=KEY='';clearInterval(timer);location.reload()};
 $('#md').value=localStorage.getItem('md')||'auto';$('#md').onchange=()=>localStorage.setItem('md',$('#md').value);
-$('#sert').onclick=()=>{SERT=!SERT;localStorage.setItem('sert',SERT?'1':'0');add('i',SERT?'🔥 Sert mod açıldı: argo, küfür, laf sokma serbest.':'Normal moda dönüldü.');render()};
+$('#kis').onclick=()=>{const p=$('#kp');p.hidden=!p.hidden;if(!p.hidden){$('#kt').value=PERS;$('#kt').focus()}};
+$('#ks').onclick=()=>{PERS=$('#kt').value.trim();localStorage.setItem('pers',PERS);hist=[];$('#kp').hidden=true;add('i',PERS?'Kişilik kaydedildi. Önceki konuşma modelin hafızasından silindi, bundan sonra böyle konuşacak.':'Varsayılan kişiliğe dönüldü.');render()};
+$('#kr').onclick=()=>{PERS='';localStorage.removeItem('pers');$('#kt').value='';hist=[];$('#kp').hidden=true;add('i','Varsayılan kişiliğe dönüldü (düzgün, küfürsüz). Önceki konuşma hafızadan silindi.');render()};
 $('#go').onclick=login;
 $('#tk').onkeydown=e=>{if(e.key==='Enter')login()};
 
@@ -145,7 +155,7 @@ $('#f').onsubmit=async e=>{
   const b=add('b','…');let full='';
   try{
     const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},
-      body:JSON.stringify({stream:true,temperature:SERT?1:.9,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:(SERT?SYS_SERT:SYS)+'\n\n'+m.content})})});
+      body:JSON.stringify({stream:true,temperature:.9,max_tokens:700,messages:hist.slice(-11).map((m,i)=>i?m:{...m,content:(PERS.trim()||SYS)+'\n\n'+m.content})})});
     if(!r.ok)throw new Error(r.status);
     const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
     for(;;){
