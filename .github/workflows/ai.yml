@@ -7,7 +7,7 @@ on:
         required: false
         default: auto
         type: choice
-        options: [auto, abl, tr, 9b, 7b, 4b, 1b]
+        options: [auto, abl, q7, tr, 9b, 7b, 4b, 1b]
 permissions:
   contents: write
 concurrency:
@@ -32,6 +32,7 @@ jobs:
           if [ ! -s models/m.gguf ]; then
             case "$SEL" in
               abl) ORDER="abl 4b 1b";;
+              q7) ORDER="q7 abl 4b 1b";;
               tr) ORDER="tr 9b 4b 1b";;
               9b) ORDER="9b 7b 4b 1b";;
               4b) ORDER="4b 1b";;
@@ -40,6 +41,7 @@ jobs:
             esac
             DL=""
             urls() { case "$1" in
+              q7) echo https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2.Q4_K_M.gguf;;
               abl) echo https://huggingface.co/mlabonne/gemma-3-4b-it-abliterated-GGUF/resolve/main/gemma-3-4b-it-abliterated.q4_k_m.gguf;;
               tr) echo https://huggingface.co/QuantFactory/wiroai-turkish-llm-9b-GGUF/resolve/main/wiroai-turkish-llm-9b.Q4_K_M.gguf;;
               9b) echo https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf;;
@@ -71,7 +73,7 @@ jobs:
           CHAT_KEY: ${{ secrets.CHAT_KEY }}
         run: |
           docker run -d --name llm -p 8080:8080 -v $PWD/models:/models ghcr.io/ggml-org/llama.cpp:server \
-            -m /models/m.gguf -c 4096 -t 4 --host 0.0.0.0 --port 8080 --api-key "$CHAT_KEY"
+            -m /models/m.gguf -c 8192 -t 4 --host 0.0.0.0 --port 8080 --api-key "$CHAT_KEY"
           for i in $(seq 1 120); do curl -sf localhost:8080/health && break; sleep 5; done
           docker logs llm | tail -5
       - name: Tünel aç ve adresi yaz

@@ -63,6 +63,7 @@ select:disabled{opacity:.5}
     <select id="md" aria-label="Model">
       <option value="auto">Otomatik (Gemma 3 4B Abliterated)</option>
       <option value="abl">Gemma 3 4B Abliterated (filtresiz)</option>
+      <option value="q7">Qwen2.5 7B Abliterated (filtresiz, daha akıllı)</option>
       <option value="tr">Türkçe 9B (WiroAI, Gemma 2)</option>
       <option value="9b">Gemma 2 9B</option>
       <option value="7b">Gemma 7B</option>
@@ -87,8 +88,8 @@ const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
 const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Kullanıcı hangi dilde yazarsa yazsın HER ZAMAN TÜRKÇE cevap ver. Küfür ve hakaret kullanma, kısa ve net ol. Kullanıcı günlük konuşma ve argo kullanabilir (örneğin "maber" = nasılsın, "nbr" = ne haber, "ne alaka" = bunun konuyla ilgisi ne), bunları sözlük anlamıyla değil sohbet olarak anla ve doğal karşılık ver.';
 const frame=p=>'Bir rol yapma sohbeti oynuyoruz. Senin kişiliğin: "'+p+'". Sohbet eden gerçek bir insan gibi bu kişilikte davran ve HER cevabında bu kişilikte kal, asla normal bir asistana dönme. Her zaman Türkçe cevap ver, kısa yaz. Kullanıcı günlük konuşma ve argo kullanabilir (örneğin "maber" = nasılsın, "nbr" = ne haber, "ne alaka" = bunun konuyla ilgisi ne), bunları sözlük anlamıyla değil sohbet olarak anla ve kişiliğine uygun karşılık ver.';
-const buildMsgs=()=>{const P=PERS.trim();return hist.slice(-11).map((m,i,a)=>{let c=m.content;if(i===0)c=(P?frame(P):SYS)+'\n\n'+c;if(P&&m.role==='user'&&i===a.length-1)c+='\n\n(Kişiliğini koru: '+P+'. Türkçe cevap ver.)';return {...m,content:c}})};
-const LBL={tr:'Türkçe 9B',abl:'Gemma 3 4B Abliterated'},lb=k=>LBL[k]||k.toUpperCase();
+const buildMsgs=()=>{const P=PERS.trim();return hist.slice(-31).map((m,i,a)=>{let c=m.content;if(i===0)c=(P?frame(P):SYS)+'\n\n'+c;if(P&&m.role==='user'&&i===a.length-1)c+='\n\n(Kişiliğini koru: '+P+'. Türkçe cevap ver.)';return {...m,content:c}})};
+const LBL={tr:'Türkçe 9B',abl:'Gemma 3 4B Abliterated',q7:'Qwen2.5 7B Abliterated'},lb=k=>LBL[k]||k.toUpperCase();
 async function dec(b64){
   const raw=Uint8Array.from(atob(b64.trim()),x=>x.charCodeAt(0));
   const kb=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(KEY+':state')));
