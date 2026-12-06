@@ -31,8 +31,8 @@ input,textarea{font:inherit;color:var(--tx);background:var(--pan);border:2px sol
 .i{align-self:center;color:var(--mut);font-size:14px;text-align:center}
 form{display:flex;gap:8px;padding:10px 12px;background:var(--pan)}
 textarea{resize:none;height:44px;max-height:120px}
-#bar{display:flex;gap:8px;padding:8px 12px;align-items:center;background:var(--bg)}
-select{font:inherit;color:var(--tx);background:var(--pan);border:2px solid var(--bot);border-radius:12px;padding:9px 10px;flex:1;min-width:0}
+#bar{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px;align-items:center;background:var(--bg)}
+select{font:inherit;color:var(--tx);background:var(--pan);border:2px solid var(--bot);border-radius:12px;padding:9px 10px;flex:1;min-width:150px}
 select:disabled{opacity:.5}
 #bar button{white-space:nowrap}
 #kp{padding:0 12px 8px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
@@ -71,6 +71,7 @@ select:disabled{opacity:.5}
       <option value="1b">Gemma 3 1B</option>
     </select>
     <button id="kis" class="sec" type="button">Kişilik: varsayılan</button>
+    <button id="web" type="button">İnternet: açık</button>
   </div>
   <div id="kp" hidden>
     <textarea id="kt" placeholder="Modelin nasıl davranacağını kendin yaz. Örnekler: &quot;Sen sakin, dindar bir hocasın, ayet ve hadisle konuşursun.&quot; / &quot;Ağzı bozuk, küfürbaz, laf sokan bir arkadaşsın.&quot; / &quot;Sert bir koçsun.&quot; Boş bırakırsan varsayılan kullanılır: düzgün ve küfürsüz."></textarea>
@@ -88,7 +89,7 @@ const REPO='ceyo0134/ceyo-ai';
 const API='https://api.github.com/repos/'+REPO;
 const SYS='Sen yardımsever, nazik ve düzgün konuşan bir arkadaşsın. Kullanıcı hangi dilde yazarsa yazsın HER ZAMAN TÜRKÇE cevap ver. Küfür ve hakaret kullanma, kısa ve net ol. Kullanıcı günlük konuşma ve argo kullanabilir (örneğin "maber" = nasılsın, "nbr" = ne haber, "ne alaka" = bunun konuyla ilgisi ne), bunları sözlük anlamıyla değil sohbet olarak anla ve doğal karşılık ver.';
 const frame=p=>'Bir rol yapma sohbeti oynuyoruz. Senin kişiliğin: "'+p+'". Sohbet eden gerçek bir insan gibi bu kişilikte davran ve HER cevabında bu kişilikte kal, asla normal bir asistana dönme. Her zaman Türkçe cevap ver, kısa yaz. Kullanıcı günlük konuşma ve argo kullanabilir (örneğin "maber" = nasılsın, "nbr" = ne haber, "ne alaka" = bunun konuyla ilgisi ne), bunları sözlük anlamıyla değil sohbet olarak anla ve kişiliğine uygun karşılık ver.';
-const buildMsgs=()=>{const P=PERS.trim();return hist.slice(-31).map((m,i,a)=>{let c=m.content;if(i===0)c=(P?frame(P):SYS)+'\n\n'+c;if(P&&m.role==='user'&&i===a.length-1)c+='\n\n(Kişiliğini koru: '+P+'. Türkçe cevap ver.)';return {...m,content:c}})};
+const buildMsgs=x=>{const P=PERS.trim();return hist.slice(-31).map((m,i,a)=>{let c=m.content;if(i===0)c=(P?frame(P):SYS)+'\n\n'+c;if(P&&m.role==='user'&&i===a.length-1)c+='\n\n(Kişiliğini koru: '+P+'. Türkçe cevap ver.)';if(x&&i===a.length-1)c+='\n\n'+x;return {...m,content:c}})};
 const LBL={tr:'Türkçe 9B',abl:'Gemma 3 4B Abliterated',q7:'Qwen2.5 7B Abliterated'},lb=k=>LBL[k]||k.toUpperCase();
 async function dec(b64){
   const raw=Uint8Array.from(atob(b64.trim()),x=>x.charCodeAt(0));
@@ -98,6 +99,7 @@ async function dec(b64){
   return JSON.parse(new TextDecoder().decode(p));
 }
 const $=s=>document.querySelector(s);
+let WEB=localStorage.getItem('web')!=='0';
 let PERS=localStorage.getItem('pers')||'',MODEL='',T=localStorage.getItem('t')||'',KEY='',URLX='',RUN=0,S='off',hist=[],busy=false,timer;
 
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -135,7 +137,21 @@ async function poll(){
   }catch(e){}
   render();
 }
+const host=u=>u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0];
+const webCtx=w=>w.none?'[İNTERNET] "'+w.q+'" araması sonuç vermedi. Emin değilsen bilmediğini söyle, uydurma.':'[İNTERNET SONUÇLARI — bugün '+new Date().toLocaleDateString('tr-TR')+', arama: "'+w.q+'"]\n'+w.res.map((x,i)=>(i+1)+') '+x.t+' ('+host(x.u)+'): '+x.s+(x.p?'\n   Sayfadan: '+x.p:'')).join('\n')+'\n\nKURAL: Cevabını bu sonuçlara dayandır. Sonuçlarda cevap yoksa "bulamadım" de, KESİNLİKLE uydurma. Kısa ve Türkçe cevap ver.';
+async function webSearch(v){
+  const ctx=hist.slice(-5,-1).map(m=>(m.role==='user'?'Kullanıcı: ':'Sen: ')+m.content.slice(0,200)).join('\n');
+  const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},body:JSON.stringify({temperature:0,max_tokens:40,messages:[{role:'user',content:'Bir sohbet asistanısın. Aşağıdaki son kullanıcı mesajına doğru cevap vermek için internette arama gerekir mi? Güncel haber, fiyat, kur, hava durumu, skor, kişiler, tarih, ürün, belirli olgular ve bilmediğin her şey için GEREKİR. Selamlaşma, sohbet, duygu, fikir, şiir, kod yazma için GEREKMEZ.\n\nCevap biçimi: gerekiyorsa SADECE kısa bir arama sorgusu yaz (3-8 kelime, başka hiçbir şey yazma). Gerekmiyorsa sadece YOK yaz.\n\n'+(ctx?'Önceki sohbet:\n'+ctx+'\n\n':'')+'Son mesaj: '+v}]})});
+  if(!r.ok)return null;
+  const q=clean((await r.json()).choices[0].message.content).split('\n')[0].replace(/^["'`\s*]+|["'`\s*.]+$/g,'');
+  if(!q||/^yok\b/i.test(q))return null;
+  const s=await fetch(URLX+'/search?q='+encodeURIComponent(q),{headers:{Authorization:'Bearer '+KEY}});
+  if(!s.ok)return null;
+  const j=await s.json();
+  return j.results&&j.results.length?{q,res:j.results}:{q,none:true};
+}
 function render(){
+  $('#web').textContent='İnternet: '+(WEB?'açık':'kapalı');$('#web').className=WEB?'':'sec';
   $('#kis').textContent=PERS.trim()?'Kişilik: özel':'Kişilik: varsayılan';$('#kis').className=PERS.trim()?'':'sec';
   $('#dot').className=S==='off'?'':S;
   $('#stt').textContent={off:'Kapalı',starting:'Açılıyor…',on:'Açık'}[S]+(S==='on'&&MODEL?' · '+lb(MODEL):'');
@@ -160,6 +176,7 @@ $('#md').value=localStorage.getItem('md')||'auto';$('#md').onchange=async()=>{co
 $('#kis').onclick=()=>{const p=$('#kp');p.hidden=!p.hidden;if(!p.hidden){$('#kt').value=PERS;$('#kt').focus()}};
 $('#ks').onclick=()=>{PERS=$('#kt').value.trim();localStorage.setItem('pers',PERS);hist=[];$('#kp').hidden=true;add('i',PERS?'Kişilik kaydedildi. Önceki konuşma modelin hafızasından silindi, bundan sonra böyle konuşacak.':'Varsayılan kişiliğe dönüldü.');render()};
 $('#kr').onclick=()=>{PERS='';localStorage.removeItem('pers');$('#kt').value='';hist=[];$('#kp').hidden=true;add('i','Varsayılan kişiliğe dönüldü (düzgün, küfürsüz). Önceki konuşma hafızadan silindi.');render()};
+$('#web').onclick=()=>{WEB=!WEB;localStorage.setItem('web',WEB?'1':'0');render()};
 $('#go').onclick=login;
 $('#tk').onkeydown=e=>{if(e.key==='Enter')login()};
 
@@ -174,8 +191,10 @@ $('#f').onsubmit=async e=>{
   hist.push({role:'user',content:v});add('u',v);
   const b=add('b','…');let full='';
   try{
+    let w=null;
+    if(WEB){try{b.textContent='🔎 Araştırıyor…';w=await webSearch(v);b.textContent='…'}catch(_){b.textContent='…'}}
     const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},
-      body:JSON.stringify({stream:true,temperature:.7,max_tokens:700,messages:buildMsgs()})});
+      body:JSON.stringify({stream:true,temperature:.7,max_tokens:700,messages:buildMsgs(w?webCtx(w):'')})});
     if(!r.ok)throw new Error(r.status);
     const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
     for(;;){
@@ -188,6 +207,7 @@ $('#f').onsubmit=async e=>{
         b.textContent=clean(full)||'…';$('#msgs').scrollTop=1e9;
       }
     }
+    if(w&&w.res)b.textContent=(clean(full)||'…')+'\n\n🔎 '+[...new Set(w.res.slice(0,4).map(x=>host(x.u)))].join(', ');
     hist.push({role:'assistant',content:clean(full)});
   }catch(err){hist.pop();b.textContent='Bağlantı koptu. Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
   busy=false;render();

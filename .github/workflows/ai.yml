@@ -76,6 +76,10 @@ jobs:
             -m /models/m.gguf -c 8192 -t 4 --host 0.0.0.0 --port 8080 --api-key "$CHAT_KEY"
           for i in $(seq 1 120); do curl -sf localhost:8080/health && break; sleep 5; done
           docker logs llm | tail -5
+          nohup node .github/proxy.js > proxy.log 2>&1 &
+          sleep 2
+          echo "Arama testi:"
+          curl -s -m 30 -H "Authorization: Bearer $CHAT_KEY" "localhost:8081/search?q=ankara+hava+durumu" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log("sonuc:",j.results.length,"|",j.note,"|",(j.results[0]||{}).t||"-")}catch(e){console.log("test basarisiz:",d.slice(0,200))}})'
       - name: Tünel aç ve adresi yaz
         env:
           CHAT_KEY: ${{ secrets.CHAT_KEY }}
@@ -85,7 +89,7 @@ jobs:
           U=""
           for A in 1 2 3 4 5 6 7 8; do
             pkill -f "cf tunnel" 2>/dev/null || true; sleep 1
-            nohup ./cf tunnel --url http://localhost:8080 --no-autoupdate > cf.log 2>&1 &
+            nohup ./cf tunnel --url http://localhost:8081 --no-autoupdate > cf.log 2>&1 &
             for i in $(seq 1 15); do
               U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | grep -v '^https://api\.' | head -1)
               [ -n "$U" ] && break; sleep 2
