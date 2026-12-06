@@ -138,13 +138,15 @@ async function poll(){
   render();
 }
 const host=u=>u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0];
-const webCtx=w=>w.none?'[İNTERNET] "'+w.q+'" araması sonuç vermedi. Emin değilsen bilmediğini söyle, uydurma.':'[İNTERNET SONUÇLARI — bugün '+new Date().toLocaleDateString('tr-TR')+', arama: "'+w.q+'"]\n'+w.res.map((x,i)=>(i+1)+') '+x.t+' ('+host(x.u)+'): '+x.s+(x.p?'\n   Sayfadan: '+x.p:'')).join('\n')+'\n\nKURAL: Cevabını bu sonuçlara dayandır. Sonuçlarda cevap yoksa "bulamadım" de, KESİNLİKLE uydurma. Kısa ve Türkçe cevap ver.';
+const webCtx=w=>w.none?'[İNTERNET] "'+w.q+'" araması sonuç vermedi. Emin değilsen bilmediğini söyle, uydurma.':'[İNTERNET SONUÇLARI — bugün '+new Date().toLocaleDateString('tr-TR')+', arama: "'+w.q+'"]\n'+w.res.map((x,i)=>(i+1)+') '+x.t+' ('+host(x.u)+'): '+x.s+(x.p?'\n   Sayfadan: '+x.p:'')).join('\n')+'\n\nBu sonuçlar az önce internette GERÇEK bir aramayla alındı; "internete erişemem" deme, rol yapma, bir sohbet botu gibi doğrudan cevap ver. KURAL: Cevabını bu sonuçlara dayandır. Sonuçlarda cevap yoksa "bulamadım" de, KESİNLİKLE uydurma. Kısa ve Türkçe cevap ver.';
+const SKIP=/^(selam|merhaba|mrb|sa|as|naber|nbr|maber|nasılsın|nasilsin|iyi misin|teşekkür|tesekkur|sağ ol|sagol|tamam|ok|günaydın|iyi geceler|görüşürüz|hi|hello)\b/i;
 async function webSearch(v){
+  if(SKIP.test(v)&&v.length<30)return null;
   const ctx=hist.slice(-5,-1).map(m=>(m.role==='user'?'Kullanıcı: ':'Sen: ')+m.content.slice(0,200)).join('\n');
   const r=await fetch(URLX+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+KEY},body:JSON.stringify({temperature:0,max_tokens:40,messages:[{role:'user',content:'Bir sohbet asistanısın. Aşağıdaki son kullanıcı mesajına doğru cevap vermek için internette arama gerekir mi? Güncel haber, fiyat, kur, hava durumu, skor, kişiler, tarih, ürün, belirli olgular ve bilmediğin her şey için GEREKİR. Selamlaşma, sohbet, duygu, fikir, şiir, kod yazma için GEREKMEZ.\n\nCevap biçimi: gerekiyorsa SADECE kısa bir arama sorgusu yaz (3-8 kelime, başka hiçbir şey yazma). Gerekmiyorsa sadece YOK yaz.\n\n'+(ctx?'Önceki sohbet:\n'+ctx+'\n\n':'')+'Son mesaj: '+v}]})});
-  if(!r.ok)return null;
-  const q=clean((await r.json()).choices[0].message.content).split('\n')[0].replace(/^["'`\s*]+|["'`\s*.]+$/g,'');
-  if(!q||/^yok\b/i.test(q))return null;
+  let q='';
+  try{if(r.ok)q=clean((await r.json()).choices[0].message.content).split('\n')[0].replace(/^["'`\s*]+|["'`\s*.]+$/g,'')}catch(_){}
+  if(!q||q.length>120||/^yok\b/i.test(q))q=v.replace(/[?!.]+$/,'').slice(0,100);
   const s=await fetch(URLX+'/search?q='+encodeURIComponent(q),{headers:{Authorization:'Bearer '+KEY}});
   if(!s.ok)return null;
   const j=await s.json();
@@ -207,6 +209,7 @@ $('#f').onsubmit=async e=>{
         b.textContent=clean(full)||'…';$('#msgs').scrollTop=1e9;
       }
     }
+    if(w&&w.none)b.textContent=(clean(full)||'…')+'\n\n🔎 "'+w.q+'" için sonuç bulunamadı';
     if(w&&w.res)b.textContent=(clean(full)||'…')+'\n\n🔎 '+[...new Set(w.res.slice(0,4).map(x=>host(x.u)))].join(', ');
     hist.push({role:'assistant',content:clean(full)});
   }catch(err){hist.pop();b.textContent='Bağlantı koptu. Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
