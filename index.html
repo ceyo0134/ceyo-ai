@@ -138,7 +138,7 @@ async function poll(){
   render();
 }
 const host=u=>u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0];
-const webCtx=w=>w.none?'[İNTERNET] "'+w.q+'" araması sonuç vermedi. Emin değilsen bilmediğini söyle, uydurma.':'[İNTERNET SONUÇLARI — bugün '+new Date().toLocaleDateString('tr-TR')+', arama: "'+w.q+'"]\n'+w.res.map((x,i)=>(i+1)+') '+x.t+' ('+host(x.u)+'): '+x.s+(x.p?'\n   Sayfadan: '+x.p:'')).join('\n')+'\n\nBu sonuçlar az önce internette GERÇEK bir aramayla alındı; "internete erişemem" deme, rol yapma, bir sohbet botu gibi doğrudan cevap ver. KURAL: Cevabını bu sonuçlara dayandır. Sonuçlarda cevap yoksa "bulamadım" de, KESİNLİKLE uydurma. Kısa ve Türkçe cevap ver.';
+const webCtx=w=>w.none?'[İNTERNET] "'+w.q+'" araması sonuç vermedi. Emin değilsen bilmediğini söyle, uydurma.':'[İNTERNET SONUÇLARI — bugün '+new Date().toLocaleDateString('tr-TR')+', arama: "'+w.q+'"]\n'+w.res.slice(0,5).map((x,i)=>(i+1)+') '+x.t.slice(0,90)+' ('+host(x.u)+'): '+x.s.slice(0,200)+(i===0&&x.p?'\n   Sayfadan: '+x.p.slice(0,500):'')).join('\n')+'\n\nBu sonuçlar az önce internette GERÇEK bir aramayla alındı; "internete erişemem" deme, rol yapma, bir sohbet botu gibi doğrudan cevap ver. KURAL: Cevabını bu sonuçlara dayandır. Sonuçlarda cevap yoksa "bulamadım" de, KESİNLİKLE uydurma. Kısa ve Türkçe cevap ver.';
 const SKIP=/^(selam|merhaba|mrb|sa|as|naber|nbr|maber|nasılsın|nasilsin|iyi misin|teşekkür|tesekkur|sağ ol|sagol|tamam|ok|günaydın|iyi geceler|görüşürüz|hi|hello)\b/i;
 async function webSearch(v){
   if(SKIP.test(v)&&v.length<30)return null;
@@ -205,14 +205,16 @@ $('#f').onsubmit=async e=>{
       const ls=buf.split('\n');buf=ls.pop();
       for(const l of ls){
         if(!l.startsWith('data: ')||l.includes('[DONE]'))continue;
-        try{full+=JSON.parse(l.slice(6)).choices[0].delta.content||''}catch(_){}
+        let j;try{j=JSON.parse(l.slice(6))}catch(_){continue}
+        if(j.error)throw new Error('sunucu: '+String(j.error).slice(0,100));
+        full+=(j.choices&&j.choices[0].delta.content)||'';
         b.textContent=clean(full)||'…';$('#msgs').scrollTop=1e9;
       }
     }
     if(w&&w.none)b.textContent=(clean(full)||'…')+'\n\n🔎 "'+w.q+'" için sonuç bulunamadı';
     if(w&&w.res)b.textContent=(clean(full)||'…')+'\n\n🔎 '+[...new Set(w.res.slice(0,4).map(x=>host(x.u)))].join(', ');
     hist.push({role:'assistant',content:clean(full)});
-  }catch(err){hist.pop();b.textContent='Bağlantı koptu. Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
+  }catch(err){hist.pop();b.textContent='Bağlantı koptu ('+(err&&err.message||err)+'). Kapalıysa “Aç”a bas, açıksa birkaç saniye sonra tekrar dene.'}
   busy=false;render();
 };
 $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};

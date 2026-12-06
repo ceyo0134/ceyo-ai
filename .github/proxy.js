@@ -2,6 +2,8 @@
 // Her istek CHAT_KEY ile korunur.
 const http = require('http');
 const KEY = process.env.CHAT_KEY || '';
+const PORT = +(process.env.PROXY_PORT || 8081);
+const UP = +(process.env.UP_PORT || 8080);
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -60,7 +62,7 @@ async function bing(q) {
 async function pageText(u) {
   try {
     const { text } = await get(u, 5000);
-    return dec(text.replace(/<(script|style|noscript|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 1500);
+    return dec(text.replace(/<(script|style|noscript|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 600);
   } catch (_) { return ''; }
 }
 
@@ -76,6 +78,8 @@ async function search(q) {
   if (res[0]) res[0].p = await pageText(res[0].u);
   return { results: res, note: note.trim() };
 }
+
+const collect = st => new Promise(r => { const c = []; st.on('data', d => c.push(d)); st.on('end', () => r(Buffer.concat(c))); });
 
 http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
@@ -94,11 +98,32 @@ http.createServer(async (req, res) => {
     }
     return;
   }
-  const preq = http.request({ host: '127.0.0.1', port: 8080, path: req.url, method: req.method, headers: req.headers }, pr => {
-    res.writeHead(pr.statusCode, pr.headers);
-    pr.pipe(res);
-  });
+  const body = req.method === 'POST' ? await collect(req) : null;
+  const headers = { ...req.headers };
+  if (body) headers['content-length'] = body.length;
+  let stream = false;
+  try { stream = JSON.parse(body).stream === true; } catch (_) {}
+  const opt = { host: '127.0.0.1', port: UP, path: req.url, method: req.method, headers };
+  if (stream) {
+    // Model ilk kelimeyi üretene kadar tünelin bağlantıyı kesmemesi için hemen başlık + canlı tutma satırı gönder.
+    res.writeHead(200, { ...CORS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+    res.write(': ok\n\n');
+    const ka = setInterval(() => res.write(': ka\n\n'), 10000);
+    const preq = http.request(opt, pr => {
+      if (pr.statusCode !== 200) {
+        collect(pr).then(b => { clearInterval(ka); res.write('data: ' + JSON.stringify({ error: b.toString().slice(0, 300) }) + '\n\n'); res.end(); });
+        return;
+      }
+      pr.on('data', d => res.write(d));
+      pr.on('end', () => { clearInterval(ka); res.end(); });
+    });
+    preq.on('error', e => { clearInterval(ka); res.write('data: ' + JSON.stringify({ error: String(e.message) }) + '\n\n'); res.end(); });
+    res.on('close', () => { clearInterval(ka); preq.destroy(); });
+    preq.end(body);
+    return;
+  }
+  const preq = http.request(opt, pr => { res.writeHead(pr.statusCode, pr.headers); pr.pipe(res); });
   preq.on('error', () => { try { res.writeHead(502, CORS); res.end(); } catch (_) {} });
   res.on('close', () => preq.destroy());
-  req.pipe(preq);
-}).listen(8081, '0.0.0.0', () => console.log('proxy 8081'));
+  preq.end(body);
+}).listen(PORT, '0.0.0.0', () => console.log('proxy ' + PORT));
